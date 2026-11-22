@@ -1,0 +1,113 @@
+# VR Video Ring (WebXR, single `index.html`)
+https://dash.cloudflare.com/e2218ae40cea6996808591e566172c6f/workers/services/view/divine-truth-6861/production/deployments
+
+https://divine-truth-6861.caliew888.workers.dev/
+
+A single-file WebXR page for the **PICO 4** headset that plays up to 16 MP4 videos on **curved screens arranged in a 360° ring** around the viewer. Each screen has its own controls, a filename label, and a control panel is available inside VR. Opened in Wolvic or the PICO browser, **Enter VR** switches the browser page into real immersive mode.
+
+- Current version string in the page: `2026-11-22 · build 6` (shown next to the title in the menu)
+- Hosting: static file on Cloudflare (HTTPS is required for WebXR)
+- Library: three.js **r128** from cdnjs (`https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js`)
+- No build step, no other files
+
+## How to use this file in a new chat
+
+1. Open a new chat and paste the **Prompt** section below (everything between the two horizontal rules).
+2. If you still have `index.html`, attach it too and say what you want changed. The code is the source of truth; the prompt is for rebuilding it from scratch.
+3. Mention the version string you currently have deployed, so you can confirm the new deploy took effect.
+
+Working style preference: for small changes, give snippets to paste rather than a regenerated full file. Give the full file when asked.
+
+---
+
+## Prompt
+
+Build one self-contained `index.html` (HTML, CSS and JavaScript in one file) for a WebXR video viewer on a PICO 4 headset, opened in Wolvic or the PICO browser. Load three.js r128 from cdnjs with a `<script>` tag. No build tools. Use typographic punctuation (’ “ ” −) in all visible text.
+
+### Core behaviour
+
+- Show up to **16 videos** as screens in a ring around the viewer. The ring holds **8 screens at zoom 1.0** and closes the full 360°. Zooming out makes the screens smaller and opens more slots (at 0.5× it holds 16). Adding a video beyond what fits at the current zoom automatically lowers the zoom just enough to fit.
+- Screens are **curved** (optional checkbox "Curved screens", on by default). Make each screen a `PlaneGeometry(w, h, 48, 1)` and bend the vertices onto a cylinder around the viewer: `x' = R·sin(x/R)`, `z' = R − R·cos(x/R)`, with `R = RADIUS`.
+- Constants: `MAX = 16`, `BASE = 8`, `W = 2.4` m, `H = W·9/16`, `EYE = 1.5` m, `STEP = 2π/BASE`, `RADIUS = W / (STEP − 0.026)` (about 3.16 m, so neighbours almost touch with a seam of about 1.5°), `BAR = 0.6`.
+- Placement: put all screens in a `ring` group. Screen `i` goes at angle `a = i · STEP · zoom`, position `(sin a · R, eyeY, −cos a · R)`, rotation `y = −a` (so it faces the centre). Screen 0 is straight ahead and each new video attaches next to the previous one on the right.
+- Zoom `zoom` scales both screen size and slot spacing: geometry uses `W·zoom`, `H·zoom`. `maxZoom = min(2.5, BASE / screens.length)`, minimum zoom 0.5. Rebuild geometries whenever zoom, curve setting or screen count changes.
+- Videos: a `<video>` element per screen (`loop`, `muted`, `playsInline`, `crossOrigin='anonymous'`) used as a `THREE.VideoTexture` on a `MeshBasicMaterial`. Sources come from a **multiple file input** (no `accept` filter; blob URLs from `URL.createObjectURL`, revoke on remove) or from a textarea of addresses (one per line).
+- All screens start **muted**; each has its own Sound toggle.
+- **Auto-pause:** every frame, compute the dot product between the viewer's look direction and the direction to each screen. Pause screens with dot `< −0.3` (about 107° away) and resume them when they come back, unless the user paused that screen manually.
+
+### Under each screen (all drawn on canvas textures, curved with the screen)
+
+1. A **filename label** strip: canvas 1024×64, size `W·zoom × W·zoom/16`. Show only the last path segment (decode URI components) and cut with "…" if wider than 990 px.
+2. A **control bar**: canvas 1024×128, plane `W·zoom·BAR × W·zoom·BAR/8`, placed below the label. Cells in canvas pixels: `0–128` −10 s, `128–256` play/pause (draw a triangle or two bars), `256–384` +10 s, `384–512` Sound/Muted toggle, `530–870` seek bar with a filled progress and a "m:ss / m:ss" time text beneath, `896–1024` red ✕ that removes the screen. Redraw about every 250 ms or when its state changes. Hit-testing uses the raycast hit's `uv.x · 1024`.
+3. Clicking or pointing at the video itself toggles play/pause.
+
+### Auto-rotate and zoom
+
+- `AutoRotate` toggles continuous rotation of the whole `ring` group. Direction CW/CCW (clockwise as seen from above: `ring.rotation.y −= cw · speed · π/180 · dt`). Speed range **1–60 °/s**, default 10; steps of 1 up to 10, then steps of 5.
+- Zoom buttons change `zoom` by 0.1 (page) or 0.15 (VR panel).
+
+### Page UI (outside VR)
+
+- **Left side menu** (width `min(380px, 100%)`, dark theme `#10151c` / panel `#1a222d` / accent `#3ec6a8`): title with the version string, short help text, "Curved screens" checkbox, file input, address textarea with an "Add addresses" button, a count line such as `8 of 16 screens · ring fits 11 at 0.7× zoom`, a list of loaded videos each with a Remove button, **Enter VR**, **Hide menu**, a message area, then status lines (page address, Secure context, WebXR, Immersive VR) and a debug line (`Frames: N`, VR flags, last error).
+- **Floating bar at the bottom centre:** Enter VR, AutoRotate / Pause rotate, Clockwise / Anticlockwise, Slower, a `speed°/s · zoom×` readout, Faster, Zoom −, Zoom +. A **Menu** button at the top left appears when the menu is hidden.
+- **Flat preview** when not in VR: drag to look around (`camera.rotation.order = 'YXZ'`), click a control or screen to use it (ignore clicks that were drags), mouse wheel changes the field of view between 30° and 110°.
+
+### Entering and leaving VR
+
+- `navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] })`. If that throws, retry with no options. If `local-floor` was not granted, use reference space `local` and set `eyeY = 0`.
+- Allow entering VR with no videos loaded. If `navigator.xr` is missing, say so, and say "use https://" when `isSecureContext` is false.
+- Keep **your own flag `inXR`** (true after `setSession`, false at the start of the `end` handler). Use it everywhere instead of `renderer.xr.isPresenting`.
+- On session `end`: reset `eyeY`, re-layout, show the menu, reset the camera (`position (0, EYE, 0)`, identity quaternion, scale 1, fov 70, aspect, projection), resume unpaused videos, and about 150 ms later: clear `renderer.xr.isPresenting` if still true, call `renderer.setFramebuffer(null)` (if present), `renderer.setRenderTarget(null)`, bind the default GL framebuffer, `renderer.state.reset()`, restore pixel ratio and size, then `renderer.setAnimationLoop(null)` and `renderer.setAnimationLoop(frame)`.
+
+### Inside VR
+
+- **Controllers:** use `renderer.xr.getController(0)` and `(1)`, each with a green ray line (hidden until `connected`). On `select`, raycast from the controller (origin from `matrixWorld`, direction −Z) against the screens, control bars and panel.
+- **Thumbstick** (read `gamepad.axes` of each input source, taking the larger of axes `[2]/[3]` and `[0]/[1]`): X turns the ring, Y raises or lowers it (limit ±1 m). **Hold grip (`buttons[1]`) and push the stick up or down** for continuous zoom. **A/X (`buttons[4]`)** toggles AutoRotate. **B/Y (`buttons[5]`)** exits VR. Use edge detection for the buttons.
+- **Control panel** visible only in VR: a single row, canvas 1024×128, plane 1.0 × 0.125 m, position `(0, eyeY − 0.8, −1.0)`, `rotation.x = −0.6`. Eight cells of 128 px: Auto (highlighted green when on), CW/CCW, Speed −, Speed +, Zoom −, Zoom +, a readout (speed and zoom, not a button), red Exit. Redraw only when something changes. Auto-hides after 8 seconds of inactivity (kept alive while pointing at it); press the grip button, click the thumbstick, or pull the trigger in empty space to summon it directly in front of the viewer.
+
+### Robustness requirements (learned the hard way)
+
+- Wrap each frame in `try/catch`; on error store the message and still call `renderer.render`.
+- **Never read `session.inputSources` unless `inXR` is true.** After a session ends, three.js r128 still returns the ended session from `getSession()`, and reading its controllers throws "not iterable" every frame, which stops the scene being drawn and makes the flat window look frozen.
+- Add a watchdog `setInterval` (500 ms) that restarts the animation loop if the frame counter has not advanced while not in VR.
+
+---
+
+## Deployment (Cloudflare)
+
+- Put `index.html` alone in a folder and upload it as a static site (Workers & Pages → Create application → Pages / drag and drop your files). Redeploy by creating a new deployment with the updated folder, or from the command line: `npx wrangler pages deploy . --project-name <project>`.
+- After deploying, reload twice in the headset browser (it caches pages) and check that the version string next to the title matches.
+- WebXR needs a secure origin. Plain `http://` addresses cannot start VR. For desk testing, use `npx serve -l 4001 .` plus `adb reverse tcp:4001 tcp:4001`, then open `http://localhost:4001` in the headset (localhost counts as secure).
+
+## Known limits
+
+- **Wolvic's own upload dialog** lists only files it downloaded itself, so large local videos may not appear in its picker. The PICO browser's picker is worth trying. The fallback is HTTPS addresses (the server must send CORS headers, for example `npx serve --cors`, plus a tunnel such as `cloudflared`).
+- File pickers cannot open inside VR, so add videos before entering VR (you can still remove screens in VR).
+- Decoding many videos at once is heavy for the headset; test with your real clips. Videos behind the viewer are paused automatically.
+- iOS Safari does not offer immersive VR, so on an iPhone only the flat preview works.
+
+## Test checklist
+
+1. Menu title shows the expected version; status lines say Secure context: yes, WebXR: available, Immersive VR: supported.
+2. Add 1, then several videos; each new one lands next to the previous. With 8 the ring closes with no large gap.
+3. Add more than 8; the ring zooms out to fit, and the count line shows how many fit at the current zoom.
+4. In the flat view: drag, click controls, wheel, AutoRotate, direction, speed, zoom.
+5. Enter VR: ray and trigger work on bars and panel; menu auto-hides after 8s and comes back via grip, thumbstick click, or trigger in empty space; thumbstick turns the ring; grip + stick zooms; A/X toggles rotation; B/Y and the Exit button leave VR.
+6. After leaving VR, the flat view still updates (mouse-look works, new videos appear, Frames keeps rising, no Error line).
+
+## Version history
+
+- Started as a Unity APK plan; changed to a WebXR page for quick iteration.
+- Single screen → playlist → ring of screens → add/remove screens with per-screen controls.
+- Fixed ring placement (fixed slots so new videos attach beside the last one), closed the 360° gap, curved screens, smaller control bars, single-row VR panel, filename labels.
+- AutoRotate with direction and speed (1–60 °/s), zoom (page buttons, VR panel and grip + thumbstick), up to 16 videos with zoom-out making room.
+- Build 5: fixed the frozen flat view after leaving VR (controllers of the ended session were being read every frame); added a version stamp, frame counter, VR flags and a render watchdog.
+- Build 6: VR menu panel auto-hides after 8 seconds of inactivity (kept alive while pointing at it); controller events (grip button, thumbstick click, or pulling trigger in empty space) bring it back directly in front of the viewer.
+
+## Ideas not built yet
+
+- Remember the playlist (addresses) between visits.
+- A mode for fisheye / 180° / 360° clips and stereo (side-by-side) video.
+- A switch to turn auto-pause off, or a stricter cutoff for many videos.
+- Hide the debug lines once everything is stable (keep the version stamp).
+- Native Unity APK if the web version hits limits (local file access, decoding performance, store distribution).

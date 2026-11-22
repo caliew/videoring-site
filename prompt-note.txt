@@ -1,0 +1,20 @@
+That's what the framework file is for, so attaching WEBXR_FRAMEWORK.md alone is enough. You don't need index.html.
+
+What carries over to your new app
+1 The page opens in the browser and has an Enter VR button that switches it into immersive mode.
+2 The reliable enter and exit sequence, including the fix for the frozen window after leaving VR.
+3 The render loop that keeps running after an error.
+4 The controller ray and trigger picking, and drawing VR buttons and text on canvas panels.
+5 The page layout (menu, floating bar, status lines), the version stamp, and the lessons learned.
+
+What it doesn't force on you
+The ring of screens, the video controls, auto-rotate and zoom are only examples in the file. Your new app can use a completely different layout and content.
+
+What to type in the new chat
+Add a short message so Claude uses it the right way:
+..
+I'm attaching WEBXR_FRAMEWORK.md. Use only its design principles: a single HTML page using three.js that runs in the browser and enters VR on a PICO 4 with an Enter VR button, with the robust enter and exit handling, controller picking and canvas-drawn VR UI it describes. Don't copy the Video Ring features. I want to build a new application: [describe your app]. Ask me any questions before you start coding.
+..
+Then fill in the brief at the end of the file or describe the app in your own words.
+
+If you'd like, I can make a shorter version of the framework file with all the Video Ring-specific details removed, so it holds only the generic principles. Do you want that?
