@@ -1,11 +1,8 @@
 # VR Video Ring (WebXR, single `index.html`)
-https://dash.cloudflare.com/e2218ae40cea6996808591e566172c6f/workers/services/view/divine-truth-6861/production/deployments
-
-https://divine-truth-6861.caliew888.workers.dev/
 
 A single-file WebXR page for the **PICO 4** headset that plays up to 16 MP4 videos on **curved screens arranged in a 360° ring** around the viewer. Each screen has its own controls, a filename label, and a control panel is available inside VR. Opened in Wolvic or the PICO browser, **Enter VR** switches the browser page into real immersive mode.
 
-- Current version string in the page: `2026-11-22 · build 6` (shown next to the title in the menu)
+- Current version string in the page: `2026-11-23 · build 9` (shown next to the title in the menu)
 - Hosting: static file on Cloudflare (HTTPS is required for WebXR)
 - Library: three.js **r128** from cdnjs (`https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js`)
 - No build step, no other files
@@ -32,13 +29,13 @@ Build one self-contained `index.html` (HTML, CSS and JavaScript in one file) for
 - Placement: put all screens in a `ring` group. Screen `i` goes at angle `a = i · STEP · zoom`, position `(sin a · R, eyeY, −cos a · R)`, rotation `y = −a` (so it faces the centre). Screen 0 is straight ahead and each new video attaches next to the previous one on the right.
 - Zoom `zoom` scales both screen size and slot spacing: geometry uses `W·zoom`, `H·zoom`. `maxZoom = min(2.5, BASE / screens.length)`, minimum zoom 0.5. Rebuild geometries whenever zoom, curve setting or screen count changes.
 - Videos: a `<video>` element per screen (`loop`, `muted`, `playsInline`, `crossOrigin='anonymous'`) used as a `THREE.VideoTexture` on a `MeshBasicMaterial`. Sources come from a **multiple file input** (no `accept` filter; blob URLs from `URL.createObjectURL`, revoke on remove) or from a textarea of addresses (one per line).
-- All screens start **muted**; each has its own Sound toggle.
+- **Sound:** a menu checkbox "Sound only from the screen in front" (on by default). When on, only the screen nearest to where the headset is facing (within about 60°, with a small hysteresis so it does not flicker at the seams) is audible; the others are muted. Each screen's Sound/Muted button decides whether that screen is allowed to make sound at all. New screens start allowed when the option is on, and muted when it is off (then each Sound button works on its own, as before).
 - **Auto-pause:** every frame, compute the dot product between the viewer's look direction and the direction to each screen. Pause screens with dot `< −0.3` (about 107° away) and resume them when they come back, unless the user paused that screen manually.
 
 ### Under each screen (all drawn on canvas textures, curved with the screen)
 
 1. A **filename label** strip: canvas 1024×64, size `W·zoom × W·zoom/16`. Show only the last path segment (decode URI components) and cut with "…" if wider than 990 px.
-2. A **control bar**: canvas 1024×128, plane `W·zoom·BAR × W·zoom·BAR/8`, placed below the label. Cells in canvas pixels: `0–128` −10 s, `128–256` play/pause (draw a triangle or two bars), `256–384` +10 s, `384–512` Sound/Muted toggle, `530–870` seek bar with a filled progress and a "m:ss / m:ss" time text beneath, `896–1024` red ✕ that removes the screen. Redraw about every 250 ms or when its state changes. Hit-testing uses the raycast hit's `uv.x · 1024`.
+2. A **control bar**: canvas 1280×128, plane `W·zoom·BAR·1.25 × W·zoom·BAR/8`, placed below the label. Cells in canvas pixels: `0–128` −10 s, `128–256` play/pause (draw a triangle or two bars), `256–384` +10 s, `384–512` Sound/Muted toggle, `512–640` ◀ move the screen one slot left, `640–768` ▶ move it one slot right (swaps with the neighbour and wraps around the ring; the list order follows), `790–1130` seek bar with a filled progress and a "m:ss / m:ss" time text beneath, `1152–1280` red ✕ that removes the screen. Redraw about every 250 ms or when its state changes. Hit-testing uses the raycast hit's `uv.x · 1280`.
 3. Clicking or pointing at the video itself toggles play/pause.
 
 ### Auto-rotate and zoom
@@ -63,7 +60,8 @@ Build one self-contained `index.html` (HTML, CSS and JavaScript in one file) for
 
 - **Controllers:** use `renderer.xr.getController(0)` and `(1)`, each with a green ray line (hidden until `connected`). On `select`, raycast from the controller (origin from `matrixWorld`, direction −Z) against the screens, control bars and panel.
 - **Thumbstick** (read `gamepad.axes` of each input source, taking the larger of axes `[2]/[3]` and `[0]/[1]`): X turns the ring, Y raises or lowers it (limit ±1 m). **Hold grip (`buttons[1]`) and push the stick up or down** for continuous zoom. **A/X (`buttons[4]`)** toggles AutoRotate. **B/Y (`buttons[5]`)** exits VR. Use edge detection for the buttons.
-- **Control panel** visible only in VR: a single row, canvas 1024×128, plane 1.0 × 0.125 m, position `(0, eyeY − 0.8, −1.0)`, `rotation.x = −0.6`. Eight cells of 128 px: Auto (highlighted green when on), CW/CCW, Speed −, Speed +, Zoom −, Zoom +, a readout (speed and zoom, not a button), red Exit. Redraw only when something changes. Auto-hides after 8 seconds of inactivity (kept alive while pointing at it); press the grip button, click the thumbstick, or pull the trigger in empty space to summon it directly in front of the viewer.
+- **Auto-hide:** only the VR control panel hides, after `PANEL_TIMEOUT = 8` s without a press (the timer holds while a controller ray is aimed at it). It is shown again, placed about 1 m in front of where the viewer faces at waist height and turned toward them, by the grip button, a thumbstick click, or a trigger pull at empty space, and it appears when VR starts. The control bars and filename labels stay visible.
+- **Control panel** visible only in VR: a single row, canvas 1280×128, plane 1.25 × 0.125 m, position `(0, eyeY − 0.8, −1.0)`, `rotation.x = −0.6`. Ten cells of 128 px: Auto (highlighted green when on), CW/CCW, Speed −, Speed +, Zoom −, Zoom +, Vol − and Vol + (master volume, steps of 10 %), a readout (speed, zoom and volume, not a button), red Exit. The page menu also has a Volume slider; every video's `volume` is set from the master value each frame. Redraw only when something changes.
 
 ### Robustness requirements (learned the hard way)
 
@@ -92,7 +90,7 @@ Build one self-contained `index.html` (HTML, CSS and JavaScript in one file) for
 2. Add 1, then several videos; each new one lands next to the previous. With 8 the ring closes with no large gap.
 3. Add more than 8; the ring zooms out to fit, and the count line shows how many fit at the current zoom.
 4. In the flat view: drag, click controls, wheel, AutoRotate, direction, speed, zoom.
-5. Enter VR: ray and trigger work on bars and panel; menu auto-hides after 8s and comes back via grip, thumbstick click, or trigger in empty space; thumbstick turns the ring; grip + stick zooms; A/X toggles rotation; B/Y and the Exit button leave VR.
+5. Enter VR: ray and trigger work on bars and panel; thumbstick turns the ring; grip + stick zooms; A/X toggles rotation; B/Y and the Exit button leave VR.
 6. After leaving VR, the flat view still updates (mouse-look works, new videos appear, Frames keeps rising, no Error line).
 
 ## Version history
@@ -101,8 +99,10 @@ Build one self-contained `index.html` (HTML, CSS and JavaScript in one file) for
 - Single screen → playlist → ring of screens → add/remove screens with per-screen controls.
 - Fixed ring placement (fixed slots so new videos attach beside the last one), closed the 360° gap, curved screens, smaller control bars, single-row VR panel, filename labels.
 - AutoRotate with direction and speed (1–60 °/s), zoom (page buttons, VR panel and grip + thumbstick), up to 16 videos with zoom-out making room.
+- Build 9: master volume (0–100 %, steps of 5) with a slider in the page menu and Vol −/+ buttons on the VR panel (panel is now ten cells, 1280 px, 1.25 m wide; the readout shows speed, zoom and volume).
+- Build 8: sound follows the viewer's gaze (menu option, on by default).
+- Build 7: ◀ ▶ buttons on each control bar reorder the screens in VR (bar widened to 1280 px). Panel auto-hide is the user's own version: the VR panel hides after 8 s of inactivity (not while aimed at), reappears in front of the viewer on grip, thumbstick click or a trigger pull at empty space.
 - Build 5: fixed the frozen flat view after leaving VR (controllers of the ended session were being read every frame); added a version stamp, frame counter, VR flags and a render watchdog.
-- Build 6: VR menu panel auto-hides after 8 seconds of inactivity (kept alive while pointing at it); controller events (grip button, thumbstick click, or pulling trigger in empty space) bring it back directly in front of the viewer.
 
 ## Ideas not built yet
 
