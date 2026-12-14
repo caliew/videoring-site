@@ -2,7 +2,7 @@
 
 A single-file WebXR page for the **PICO 4** headset that plays up to 16 MP4 videos on **curved screens arranged in a 360° ring** around the viewer. Each screen has its own controls, a filename label, and a control panel is available inside VR. Opened in Wolvic or the PICO browser, **Enter VR** switches the browser page into real immersive mode.
 
-- Current version string in the page: `2026-11-23 · build 9` (shown next to the title in the menu)
+- Current version string in the page: `2026-12-10 · build 13` (shown next to the title in the menu)
 - Hosting: static file on Cloudflare (HTTPS is required for WebXR)
 - Library: three.js **r128** from cdnjs (`https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js`)
 - No build step, no other files
@@ -26,7 +26,7 @@ Build one self-contained `index.html` (HTML, CSS and JavaScript in one file) for
 - Show up to **16 videos** as screens in a ring around the viewer. The ring holds **8 screens at zoom 1.0** and closes the full 360°. Zooming out makes the screens smaller and opens more slots (at 0.5× it holds 16). Adding a video beyond what fits at the current zoom automatically lowers the zoom just enough to fit.
 - Screens are **curved** (optional checkbox "Curved screens", on by default). Make each screen a `PlaneGeometry(w, h, 48, 1)` and bend the vertices onto a cylinder around the viewer: `x' = R·sin(x/R)`, `z' = R − R·cos(x/R)`, with `R = RADIUS`.
 - Constants: `MAX = 16`, `BASE = 8`, `W = 2.4` m, `H = W·9/16`, `EYE = 1.5` m, `STEP = 2π/BASE`, `RADIUS = W / (STEP − 0.026)` (about 3.16 m, so neighbours almost touch with a seam of about 1.5°), `BAR = 0.6`.
-- Placement: put all screens in a `ring` group. Screen `i` goes at angle `a = i · STEP · zoom`, position `(sin a · R, eyeY, −cos a · R)`, rotation `y = −a` (so it faces the centre). Screen 0 is straight ahead and each new video attaches next to the previous one on the right.
+- Placement: put all screens in a `ring` group. Screen `i` of a row goes at angle `a = i · 2π / slots`, where `slots = floor(BASE / zoom)` (so every neighbour, including the last-to-first seam of a full row, has the same spacing; the gap between screens varies smoothly with zoom but never goes below about 0.026·zoom rad), position `(sin a · R, eyeY, −cos a · R)`, rotation `y = −a` (so it faces the centre). Screen 0 is straight ahead and each new video attaches next to the previous one on the right.
 - Zoom `zoom` scales both screen size and slot spacing: geometry uses `W·zoom`, `H·zoom`. `maxZoom = min(2.5, BASE / screens.length)`, minimum zoom 0.5. Rebuild geometries whenever zoom, curve setting or screen count changes.
 - Videos: a `<video>` element per screen (`loop`, `muted`, `playsInline`, `crossOrigin='anonymous'`) used as a `THREE.VideoTexture` on a `MeshBasicMaterial`. Sources come from a **multiple file input** (no `accept` filter; blob URLs from `URL.createObjectURL`, revoke on remove) or from a textarea of addresses (one per line).
 - **Sound:** a menu checkbox "Sound only from the screen in front" (on by default). When on, only the screen nearest to where the headset is facing (within about 60°, with a small hysteresis so it does not flicker at the seams) is audible; the others are muted. Each screen's Sound/Muted button decides whether that screen is allowed to make sound at all. New screens start allowed when the option is on, and muted when it is off (then each Sound button works on its own, as before).
@@ -71,6 +71,17 @@ Build one self-contained `index.html` (HTML, CSS and JavaScript in one file) for
 
 ---
 
+## Pool, Shuffle and Pin (current behaviour; overrides the ring description above where they differ)
+
+- There is a **pool** of videos (up to `MAX = 100`) and a list of **active screens**. The ring shows `floor(BASE / zoom)` screens (8 at zoom 1, 16 at zoom 0.5, 3 at zoom 2.5); the rest wait in the pool. Changing zoom, adding or removing a video all go through `applyZoom()`, which sends excess screens back to the pool (unpinned first), fills free slots from the pool at random, resizes and re-places every screen, and refreshes the menu list.
+- **Shuffle** (VR panel cell, page button): every unpinned screen goes back to the pool and its slot is refilled with a random pool video. **Pinned screens keep their slot and keep playing.**
+- **Pin:** a Pin / Pinned cell on each control bar (cell `768–896`; the bar is now 1408 px wide, 11 cells of 128, seek bar `920–1260`, ✕ at `1280–1408`), and a Pin / Unpin button in the menu list.
+- **Remove / ✕** sends a video back to the pool (it is not deleted) and refills the slot with another pool video if there is one.
+- **Blob URLs must stay alive while a video sits in the pool.** Revoking the address when a screen goes back to the pool makes that video black the next time it is shown (the bug that made some files unusable after Shuffle). `disposeScreen` therefore never revokes.
+- **Rows (1–3):** each row is a full ring of `floor(BASE / zoom)` slots, so capacity is slots × rows. Screen `i` is in row `floor(i / slots)`: rows are centred on eye level (1 row at 0; 2 rows at +0.5 and −0.5 pitch, upper row filled first; 3 rows at 0, +1 and −1 pitch = middle, top, bottom) (`rowPitch = screen height + filename strip + control bar + gap`, scaled by zoom). The ◀ ▶ buttons wrap inside the screen's own row. Set with the Rows button in the floating bar or the Rows cell on the VR panel (cycles 1 → 2 → 3).
+- **Eye height:** `eyeY` is the viewer's real head height, read from the headset about 20 frames after VR starts (`calibrateEye()`, also run by the Eye cell on the VR panel); before that, and in the flat view, it is 1.5 m (0 when there is no `local-floor`). The middle of each screen (not the strip and bar below it) sits at `eyeY`.
+- VR panel (twelve cells of 120 px, canvas 1440 px, plane 1.4 m): Auto, CW/CCW, Speed −, Speed +, Zoom −, Zoom +, Vol −, Vol +, Shuffle, Rows, Eye, Exit. Control bar skip buttons are −10 % / +10 % of the video length.
+
 ## Deployment (Cloudflare)
 
 - Put `index.html` alone in a folder and upload it as a static site (Workers & Pages → Create application → Pages / drag and drop your files). Redeploy by creating a new deployment with the updated folder, or from the command line: `npx wrangler pages deploy . --project-name <project>`.
@@ -99,6 +110,10 @@ Build one self-contained `index.html` (HTML, CSS and JavaScript in one file) for
 - Single screen → playlist → ring of screens → add/remove screens with per-screen controls.
 - Fixed ring placement (fixed slots so new videos attach beside the last one), closed the 360° gap, curved screens, smaller control bars, single-row VR panel, filename labels.
 - AutoRotate with direction and speed (1–60 °/s), zoom (page buttons, VR panel and grip + thumbstick), up to 16 videos with zoom-out making room.
+- Build 13: screens are centred on the real eye height measured from the headset (Eye cell recalibrates), and multiple rows are centred on eye level instead of starting at it.
+- Build 12: screens in a row are placed at `2π / slots` steps so the spacing is equal everywhere, including the seam between the last and first screen, at every zoom.
+- Build 11: option for 1 to 3 rows of screens (stacked rings), Rows button and VR panel cell.
+- Build 10: pool of videos with Shuffle, Pin per screen (kept in place during Shuffle), fixes for blob URLs revoked while in the pool, new screens not sized or placed, stale menu list, and zoom limit depending on the pool size.
 - Build 9: master volume (0–100 %, steps of 5) with a slider in the page menu and Vol −/+ buttons on the VR panel (panel is now ten cells, 1280 px, 1.25 m wide; the readout shows speed, zoom and volume).
 - Build 8: sound follows the viewer's gaze (menu option, on by default).
 - Build 7: ◀ ▶ buttons on each control bar reorder the screens in VR (bar widened to 1280 px). Panel auto-hide is the user's own version: the VR panel hides after 8 s of inactivity (not while aimed at), reappears in front of the viewer on grip, thumbstick click or a trigger pull at empty space.

@@ -35,7 +35,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <div id="ui">
   <div class="panel">
     <h1>Video ring <small id="ver" style="font-size:.6em;font-weight:400;color:var(--muted)"></small></h1>
-    <p>Add as many videos as you like. The ring shows as many as fit at the current zoom (8 at normal zoom); the rest wait in a pool and Shuffle swaps them in. Each screen has its own control bar, and Pin keeps a screen in place during Shuffle. Add your videos before entering VR, because file pickers can’t open inside VR.</p>
+    <p>Add as many videos as you like. The ring shows as many as fit at the current zoom (8 per row at normal zoom, in 1 to 3 rows); the rest wait in a pool and Shuffle swaps them in. Each screen has its own control bar, and Pin keeps a screen in place during Shuffle. Add your videos before entering VR, because file pickers can’t open inside VR.</p>
     <p>In VR: the menu auto-hides after 8 seconds; press the grip button, click the thumbstick, or pull the trigger in empty space to bring it back. The thumbstick turns the ring and moves it up or down. Hold the grip button and push the thumbstick up or down to zoom. A or X starts or pauses rotation, and B or Y, or the red Exit VR button, leaves VR.</p>
     <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input id="curve" type="checkbox" checked> Curved screens</label>
     <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input id="gazeSound" type="checkbox" checked> Sound only from the screen in front</label>
@@ -66,6 +66,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
   <button id="zoomOut" class="alt">Zoom −</button>
   <button id="zoomIn" class="alt">Zoom +</button>
   <button id="shuffleBtn" class="alt">Shuffle</button>
+  <button id="rowsBtn" class="alt">Rows: 1</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -73,13 +74,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 const MAX = 100, BASE = 8, W = 2.4, H = W * 9 / 16, GAP = 0.3, EYE = 1.5;
 const BAR_PX = 1408;                       // control bar canvas width in px (11 cells of 128)
 const SEEK0 = 920, SEEK1 = 1260;           // progress bar region on the control bar (px)
-const VERSION = '2026-12-10 · build 10';
+const VERSION = '2026-12-10 · build 13';
 const $ = id => document.getElementById(id);
 const msg = t => $('msg').textContent = t;
 let eyeY = EYE, screens = [], pool = [], inXR = false;
 const STEP = 2 * Math.PI / BASE, RADIUS = W / (STEP - 0.026); // arcs almost touch, so 8 screens close the full 360°
 const BAR = 0.6;               // control bar size relative to its screen
 let curved = true;
+let rows = 1;           // number of stacked rings, 1 to 3
+let calFrames = -1, hasFloor = true; // eye-height calibration when VR starts
 let focused = null; // the screen you are looking at, for gaze-based sound
 let volume = 1;      // master volume, 0 to 1
 let auto = false, cw = 1, speed = 10, zoom = 1, panelDirty = true; // auto-rotate on/off, direction (1 = clockwise), degrees per second, screen zoom
@@ -119,11 +122,11 @@ const ring = new THREE.Group();
 scene.add(ring);
 
 // Control panel floating in front of you at waist height (only shown in VR)
-const panelCv = document.createElement('canvas'); panelCv.width = 1280; panelCv.height = 128;
+const panelCv = document.createElement('canvas'); panelCv.width = 1440; panelCv.height = 128;
 const panelCtx = panelCv.getContext('2d');
 const panelTex = new THREE.CanvasTexture(panelCv);
 panelTex.minFilter = THREE.LinearFilter; panelTex.generateMipmaps = false;
-const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 0.125), new THREE.MeshBasicMaterial({ map: panelTex }));
+const panel = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.125), new THREE.MeshBasicMaterial({ map: panelTex }));
 panel.visible = false;
 scene.add(panel);
 const PANEL_TIMEOUT = 8; // auto-hide menu after 8 seconds of inactivity in VR
@@ -131,15 +134,15 @@ let panelVisible = false, panelTimer = PANEL_TIMEOUT;
 
 function drawPanel() {
   const c = panelCtx;
-  c.fillStyle = '#10151c'; c.fillRect(0, 0, 1280, 128);
-  const labels = ['Auto', cw > 0 ? 'CW' : 'CCW', 'Speed −', 'Speed +', 'Zoom −', 'Zoom +', 'Vol −', 'Vol +', 'Shuffle', 'Exit'];
+  c.fillStyle = '#10151c'; c.fillRect(0, 0, 1440, 128);
+  const labels = ['Auto', cw > 0 ? 'CW' : 'CCW', 'Speed −', 'Speed +', 'Zoom −', 'Zoom +', 'Vol −', 'Vol +', 'Shuffle', 'Rows ' + rows, 'Eye', 'Exit'];
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 24px sans-serif';
   labels.forEach((t, i) => {
-    const x = i * 128;
-    c.fillStyle = i === 9 ? '#b3261e' : (i === 0 && auto) ? '#3ec6a8' : i === 8 ? '#3ec6a8' : '#26323f';
-    c.fillRect(x + 4, 6, 120, 116);
-    c.fillStyle = ((i === 0 && auto) || i === 8) ? '#06251e' : '#eef2f7';
-    c.fillText(t, x + 64, 64);
+    const x = i * 120;
+    c.fillStyle = i === 11 ? '#b3261e' : (i === 0 && auto) ? '#3ec6a8' : (i === 8 || i === 9) ? '#3ec6a8' : '#26323f';
+    c.fillRect(x + 4, 6, 112, 116);
+    c.fillStyle = ((i === 0 && auto) || i === 8 || i === 9) ? '#06251e' : '#eef2f7';
+    c.fillText(t, x + 60, 64);
   });
   panelTex.needsUpdate = true;
 }
@@ -147,9 +150,10 @@ function drawPanel() {
 function syncUi() {
   $('autoBtn').textContent = auto ? 'Pause rotate' : 'AutoRotate';
   $('dirBtn').textContent = cw > 0 ? 'Clockwise' : 'Anticlockwise';
+  $('rowsBtn').textContent = 'Rows: ' + rows;
   $('spd').textContent = speed + '°/s · ' + zoom.toFixed(1) + '×';
   const pins = screens.filter(x => x.pinned).length;
-  $('count').textContent = screens.length + ' active (' + pins + ' pinned) · ' + pool.length + ' in pool · ring fits ' + Math.floor(BASE / zoom + 0.001) + ' at ' + zoom.toFixed(1) + '× zoom';
+  $('count').textContent = screens.length + ' active (' + pins + ' pinned) · ' + pool.length + ' in pool · fits ' + maxScreens() + ' (' + rows + (rows > 1 ? ' rows' : ' row') + ') at ' + zoom.toFixed(1) + '× zoom';
 }
 function changed() { syncUi(); panelDirty = true; }
 function toggleAuto() { auto = !auto; changed(); }
@@ -190,7 +194,7 @@ function setZoom(z) { zoom = z; applyZoom(); }
 
 function panelPress(uv) {
   panelTimer = PANEL_TIMEOUT;
-  const i = Math.min(9, Math.floor(uv.x * 10));
+  const i = Math.min(11, Math.floor(uv.x * 12));
   if (i === 0) toggleAuto();
   else if (i === 1) toggleDir();
   else if (i === 2) stepSpeed(-1);
@@ -200,7 +204,9 @@ function panelPress(uv) {
   else if (i === 6) setVolume(volume - 0.1);
   else if (i === 7) setVolume(volume + 0.1);
   else if (i === 8) shuffleScreens();
-  else if (i === 9) { const ss = renderer.xr.getSession(); if (ss) ss.end(); }
+  else if (i === 9) setRows(rows % 3 + 1);
+  else if (i === 10) calibrateEye();
+  else if (i === 11) { const ss = renderer.xr.getSession(); if (ss) ss.end(); }
 }
 
 const dir = new THREE.Vector3(), to = new THREE.Vector3(), pos = new THREE.Vector3();
@@ -232,11 +238,13 @@ function showPanel() {
 
 /* ---------- screens ---------- */
 function layout() {
-  const step = STEP * zoom, r = RADIUS;             // slot per screen (45° at zoom 1)
+  const per = slotsPerRow(), step = 2 * Math.PI / per, r = RADIUS, pitch = rowPitch(); // slots spread evenly round the full circle
   screens.forEach((s, i) => {
-    const a = i * step;
-    s.group.position.set(Math.sin(a) * r, eyeY, -Math.cos(a) * r); // first screen straight ahead
-    s.group.rotation.set(0, -a, 0);                                // face the centre
+    const row = Math.floor(i / per), a = (i % per) * step;
+    const offs = rows === 1 ? [0] : rows === 2 ? [0.5, -0.5] : [0, 1, -1]; // centred on eye level: 2 rows straddle it, 3 rows = middle, top, bottom
+    const dy = offs[row] * pitch;
+    s.group.position.set(Math.sin(a) * r, eyeY + dy, -Math.cos(a) * r); // first screen of a row straight ahead
+    s.group.rotation.set(0, -a, 0);                                  // face the centre
   });
   if (!inXR) {
     panel.position.set(0, eyeY - 0.8, -1.0);
@@ -274,9 +282,17 @@ function addSource(src, name, blob) {
   applyZoom();                               // fills slots, sizes, places, refreshes the list
 }
 
-function maxScreens() {
-  return Math.floor(BASE / zoom + 0.001);
+function slotsPerRow() { return Math.floor(BASE / zoom + 0.001); }
+function maxScreens() { return slotsPerRow() * rows; }
+// Vertical distance between rows: one screen plus its filename strip and control bar
+function rowPitch() { return H * zoom + W * zoom / 16 + W * zoom * BAR / 8 + 0.08 * zoom; }
+// Put the middle of the screens at the viewer's real eye height (read from the headset), not a fixed 1.5 m
+function calibrateEye() {
+  if (!inXR) return;
+  const cam = renderer.xr.getCamera(camera); cam.getWorldPosition(pos);
+  if (isFinite(pos.y) && (!hasFloor || pos.y > 0.3)) { eyeY = pos.y; layout(); panelDirty = true; }
 }
+function setRows(n) { rows = Math.max(1, Math.min(3, n)); applyZoom(); }
 
 function populateScreens() {
   let added = false;
@@ -382,8 +398,10 @@ function togglePlay(s) {
 }
 // Swap a screen with its neighbour in the ring (wraps around at the ends)
 function moveScreen(s, d) {
-  const n = screens.length; if (n < 2) return;
-  const i = screens.indexOf(s), j = (i + d + n) % n;
+  const n = screens.length, per = slotsPerRow(); if (n < 2) return;
+  const i = screens.indexOf(s), start = Math.floor(i / per) * per, size = Math.min(per, n - start);
+  if (size < 2) return;
+  const j = start + ((i - start + d + size) % size);
   [screens[i], screens[j]] = [screens[j], screens[i]];
   layout(); renderList();
 }
@@ -484,6 +502,7 @@ function frameBody() {
   if (!inXR) {
     panel.visible = false;
   } else {
+    if (calFrames >= 0 && ++calFrames === 20) { calibrateEye(); calFrames = -1; } // head pose is reliable after a few frames
     if (panelVisible) {
       if (isPointingAtPanel()) {
         panelTimer = Math.max(panelTimer, 3); // don't hide while aiming at it
@@ -584,6 +603,7 @@ $('go').onclick = async () => {
       s = await navigator.xr.requestSession('immersive-vr'); // retry with no extras
     }
     const floor = s.enabledFeatures ? s.enabledFeatures.includes('local-floor') : true;
+    hasFloor = floor;
     renderer.xr.setReferenceSpaceType(floor ? 'local-floor' : 'local');
     eyeY = floor ? EYE : 0; layout(); // without a floor, the origin is at head height
     s.addEventListener('end', () => {
@@ -609,7 +629,7 @@ $('go').onclick = async () => {
       screens.forEach(x => { if (!x.userPaused) x.v.play().catch(() => {}); });
     });
     await renderer.xr.setSession(s);
-    inXR = true;
+    inXR = true; calFrames = 0;
     showPanel();
     $('ui').style.display = 'none'; msg('');
   } catch (e) {
@@ -626,6 +646,7 @@ $('fastBtn').onclick = () => stepSpeed(1);
 $('zoomOut').onclick = () => setZoom(zoom - 0.1);
 $('zoomIn').onclick = () => setZoom(zoom + 0.1);
 $('shuffleBtn').onclick = shuffleScreens;
+$('rowsBtn').onclick = () => setRows(rows % 3 + 1);
 syncUi();
 $('curve').onchange = e => {
   curved = e.target.checked;
