@@ -14,7 +14,7 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 h1{margin:0 0 6px;font-size:1.4rem;font-weight:600}
 p{margin:0 0 14px;color:var(--muted);font-size:.9rem}
 label{display:block;margin:14px 0 6px;font-weight:600;font-size:.9rem}
-input[type=file],textarea{width:100%;color:var(--fg);background:var(--bg);border:1px solid #2c3948;border-radius:8px;padding:8px;font:inherit;font-size:.85rem}
+input[type=file],input[type=number],select,textarea{width:100%;color:var(--fg);background:var(--bg);border:1px solid #2c3948;border-radius:8px;padding:8px;font:inherit;font-size:.85rem}
 textarea{height:64px;resize:vertical}
 button{margin-top:12px;width:100%;padding:11px;border:0;border-radius:10px;background:var(--accent);color:#06251e;font:inherit;font-weight:700;cursor:pointer}
 button.alt{background:#2c3948;color:var(--fg)}
@@ -36,11 +36,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
   <div class="panel">
     <h1>Video ring <small id="ver" style="font-size:.6em;font-weight:400;color:var(--muted)"></small></h1>
     <p>Add as many videos as you like. The ring shows as many as fit at the current zoom (8 per row at normal zoom, in 1 to 3 rows); the rest wait in a pool and Shuffle swaps them in. Each screen has its own control bar, and Pin keeps a screen in place during Shuffle. Add your videos before entering VR, because file pickers can’t open inside VR.</p>
-    <p>In VR: the menu auto-hides after 8 seconds; press the grip button, click the thumbstick, or pull the trigger in empty space to bring it back. The thumbstick turns the ring and moves it up or down. Hold the grip button and push the thumbstick up or down to zoom. A or X starts or pauses rotation, and B or Y, or the red Exit VR button, leaves VR.</p>
+    <p>In VR: the menu auto-hides after 8 seconds; press the grip button, click the thumbstick, or pull the trigger in empty space to bring it back. Either thumbstick turns the ring; the left one moves the videos up or down and the right one moves the background photos up or down. Hold the grip button and push the thumbstick up or down to zoom. A or X starts or pauses rotation, and B or Y, or the red Exit VR button, leaves VR.</p>
     <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input id="curve" type="checkbox" checked> Curved screens</label>
     <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input id="gazeSound" type="checkbox" checked> Sound only from the screen in front</label>
     <label for="vol">Volume</label>
     <input id="vol" type="range" min="0" max="100" step="5" value="100" style="width:100%">
+    <label for="ringY">Ring height (moves the videos up or down, metres)</label>
+    <input id="ringY" type="range" min="-3" max="3" step="0.05" value="0" style="width:100%">
+    <button id="ringReset" class="alt">Reset height</button>
     <label for="files">Add video files</label>
     <input id="files" type="file" multiple>
     <label for="urls">Or add video addresses, one per line</label>
@@ -48,6 +51,29 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     <button id="addUrls" class="alt">Add addresses</button>
     <div id="count"></div>
     <ul id="list"></ul>
+    <label for="bgFiles">Background photos (slideshow)</label>
+    <input id="bgFiles" type="file" accept="image/*" multiple>
+    <textarea id="bgUrls" placeholder="photos/01.jpg&#10;photos/02.jpg" style="height:48px"></textarea>
+    <button id="bgAdd" class="alt">Add photo addresses</button>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input id="bgOn" type="checkbox" checked> Slideshow on</label>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input id="bgShuffle" type="checkbox" checked> Shuffle photos</label>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input id="bgSpin" type="checkbox" checked> Revolve slowly</label>
+    <label for="bgInterval">Seconds per photo</label>
+    <input id="bgInterval" type="number" min="3" max="300" value="15">
+    <label for="bgDim">Photo brightness</label>
+    <input id="bgDim" type="range" min="10" max="100" step="5" value="50" style="width:100%">
+    <label for="bgLayout">Photo layout</label>
+    <select id="bgLayout"><option value="rows" selected>Two rows (photos stacked, videos over them)</option><option value="wall">One wall (photo behind everything)</option></select>
+    <label for="bgQuality">Photo quality (applies to the next photo)</label>
+    <select id="bgQuality"><option value="std">Standard (lighter on memory)</option><option value="high" selected>High</option><option value="max">Maximum (original size, up to the headset limit)</option></select>
+    <label for="bgY">Photo height (moves the photos up or down, metres)</label>
+    <input id="bgY" type="range" min="-8" max="8" step="0.1" value="0" style="width:100%">
+    <button id="bgYReset" class="alt">Reset photo height</button>
+    <div id="bgCount" style="margin:8px 0 0;font-size:.85rem;color:var(--muted)">0 photos</div>
+    <button id="bgNext" class="alt">Next photo</button>
+    <button id="bgClear" class="alt">Clear photos</button>
+    <label for="vrScale">VR sharpness (render resolution)</label>
+    <select id="vrScale"><option value="1" selected>Normal</option><option value="1.25">Sharper (1.25×)</option><option value="1.5">Sharpest (1.5×, heavier)</option></select>
     <button id="go">Enter VR</button>
     <button id="hide" class="alt">Hide menu</button>
     <div id="msg" role="status"></div>
@@ -67,21 +93,27 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
   <button id="zoomIn" class="alt">Zoom +</button>
   <button id="shuffleBtn" class="alt">Shuffle</button>
   <button id="rowsBtn" class="alt">Rows: 1</button>
+  <button id="zoomModeBtn" class="alt">Zoom: Distance</button>
+  <button id="ringUp" class="alt">Ring ▲</button>
+  <button id="ringDown" class="alt">Ring ▼</button>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const MAX = 100, BASE = 8, W = 2.4, H = W * 9 / 16, GAP = 0.3, EYE = 1.5;
-const BAR_PX = 1408;                       // control bar canvas width in px (11 cells of 128)
-const SEEK0 = 920, SEEK1 = 1260;           // progress bar region on the control bar (px)
-const VERSION = '2026-12-10 · build 13';
+const BAR_PX = 1664;                       // control bar canvas width in px (13 cells of 128)
+const SEEK0 = 1180, SEEK1 = 1520;           // progress bar region on the control bar (px)
+const VERSION = '2026-12-10 · build 22';
 const $ = id => document.getElementById(id);
 const msg = t => $('msg').textContent = t;
 let eyeY = EYE, screens = [], pool = [], inXR = false;
 const STEP = 2 * Math.PI / BASE, RADIUS = W / (STEP - 0.026); // arcs almost touch, so 8 screens close the full 360°
+const BG_Y = 8;                  // the background photos can be moved this far up or down (metres)
+const RING_Y = 3;                // the ring of videos can be moved this far up or down (metres)
 const BAR = 0.6;               // control bar size relative to its screen
 let curved = true;
 let rows = 1;           // number of stacked rings, 1 to 3
+let zoomMode = 'distance'; // 'distance': zoom moves the ring closer or farther; 'size': zoom scales the screens
 let calFrames = -1, hasFloor = true; // eye-height calibration when VR starts
 let focused = null; // the screen you are looking at, for gaze-based sound
 let volume = 1;      // master volume, 0 to 1
@@ -90,11 +122,11 @@ let auto = false, cw = 1, speed = 10, zoom = 1, panelDirty = true; // auto-rotat
 function makeGeo(w, h) {
   const g = new THREE.PlaneGeometry(w, h, 48, 1);
   if (curved) {
-    const p = g.attributes.position;
+    const p = g.attributes.position, R = ringRadius();
     for (let i = 0; i < p.count; i++) {
-      const a = p.getX(i) / RADIUS;
-      p.setX(i, RADIUS * Math.sin(a));
-      p.setZ(i, RADIUS - RADIUS * Math.cos(a));
+      const a = p.getX(i) / R;
+      p.setX(i, R * Math.sin(a));
+      p.setZ(i, R - R * Math.cos(a));
     }
   }
   return g;
@@ -151,6 +183,7 @@ function syncUi() {
   $('autoBtn').textContent = auto ? 'Pause rotate' : 'AutoRotate';
   $('dirBtn').textContent = cw > 0 ? 'Clockwise' : 'Anticlockwise';
   $('rowsBtn').textContent = 'Rows: ' + rows;
+  $('zoomModeBtn').textContent = 'Zoom: ' + (zoomMode === 'distance' ? 'Distance' : 'Size');
   $('spd').textContent = speed + '°/s · ' + zoom.toFixed(1) + '×';
   const pins = screens.filter(x => x.pinned).length;
   $('count').textContent = screens.length + ' active (' + pins + ' pinned) · ' + pool.length + ' in pool · fits ' + maxScreens() + ' (' + rows + (rows > 1 ? ' rows' : ' row') + ') at ' + zoom.toFixed(1) + '× zoom';
@@ -178,13 +211,13 @@ function applyZoom() {
     listChanged = true;
   }
   if (populateScreens()) listChanged = true; // fill free slots BEFORE sizing and placing
-  const barH = W * zoom * BAR / 8, labelH = W * zoom / 16;
+  const z = sizeZ(), barH = W * z * BAR / 8, labelH = W * z / 16;
   screens.forEach(s => {
-    s.vmesh.geometry.dispose(); s.vmesh.geometry = makeGeo(W * zoom, H * zoom);
+    s.vmesh.geometry.dispose(); s.vmesh.geometry = makeGeo(W * z, H * z);
     s.bar.geometry.dispose(); s.bar.geometry = makeGeo(barH * (BAR_PX / 128), barH);
-    s.label.geometry.dispose(); s.label.geometry = makeGeo(W * zoom, labelH);
-    s.label.position.y = -(H * zoom / 2 + labelH / 2 + 0.01 * zoom);
-    s.bar.position.y = -(H * zoom / 2 + labelH + 0.02 * zoom + barH / 2);
+    s.label.geometry.dispose(); s.label.geometry = makeGeo(W * z, labelH);
+    s.label.position.y = -(H * z / 2 + labelH / 2 + 0.01 * z);
+    s.bar.position.y = -(H * z / 2 + labelH + 0.02 * z + barH / 2);
   });
   layout();
   if (listChanged) renderList(); else syncUi();
@@ -238,13 +271,16 @@ function showPanel() {
 
 /* ---------- screens ---------- */
 function layout() {
-  const per = slotsPerRow(), step = 2 * Math.PI / per, r = RADIUS, pitch = rowPitch(); // slots spread evenly round the full circle
-  screens.forEach((s, i) => {
-    const row = Math.floor(i / per), a = (i % per) * step;
-    const offs = rows === 1 ? [0] : rows === 2 ? [0.5, -0.5] : [0, 1, -1]; // centred on eye level: 2 rows straddle it, 3 rows = middle, top, bottom
-    const dy = offs[row] * pitch;
-    s.group.position.set(Math.sin(a) * r, eyeY + dy, -Math.cos(a) * r); // first screen of a row straight ahead
-    s.group.rotation.set(0, -a, 0);                                  // face the centre
+  const per = slotsPerRow(), step = 2 * Math.PI / per, r = ringRadius(), pitch = rowPitch();
+  const counts = rowCounts(), used = counts.length;
+  const offs = used === 1 ? [0] : used === 2 ? [0.5, -0.5] : [0, 1, -1]; // centred on eye level: 2 rows straddle it, 3 rows = middle, top, bottom
+  let i = 0;
+  counts.forEach((cnt, row) => {
+    for (let j = 0; j < cnt; j++, i++) {
+      const s = screens[i], a = (j - (cnt - 1) / 2) * step;   // centred on straight ahead
+      s.group.position.set(Math.sin(a) * r, eyeY + offs[row] * pitch, -Math.cos(a) * r);
+      s.group.rotation.set(0, -a, 0);                         // face the centre
+    }
   });
   if (!inXR) {
     panel.position.set(0, eyeY - 0.8, -1.0);
@@ -282,10 +318,18 @@ function addSource(src, name, blob) {
   applyZoom();                               // fills slots, sizes, places, refreshes the list
 }
 
+function sizeZ() { return zoomMode === 'distance' ? 1 : zoom; }                      // scale of the screens themselves
+function ringRadius() { return zoomMode === 'distance' ? RADIUS / zoom : RADIUS; }  // distance of the ring from the eyes
+// How many screens go in each row: as equal as possible, the extra ones go to the first rows
+function rowCounts() {
+  const n = screens.length, used = Math.max(1, Math.min(rows, n));
+  const base = Math.floor(n / used), extra = n % used;
+  return Array.from({ length: used }, (_, k) => base + (k < extra ? 1 : 0));
+}
 function slotsPerRow() { return Math.floor(BASE / zoom + 0.001); }
 function maxScreens() { return slotsPerRow() * rows; }
 // Vertical distance between rows: one screen plus its filename strip and control bar
-function rowPitch() { return H * zoom + W * zoom / 16 + W * zoom * BAR / 8 + 0.08 * zoom; }
+function rowPitch() { const z = sizeZ(); return H * z + W * z / 16 + W * z * BAR / 8 + 0.08 * z; }
 // Put the middle of the screens at the viewer's real eye height (read from the headset), not a fixed 1.5 m
 function calibrateEye() {
   if (!inXR) return;
@@ -320,7 +364,7 @@ function createScreen(src, name, blob) {
   const group = new THREE.Group(); group.add(vmesh, bar, label); ring.add(group);
   v.play().catch(() => {});
   return { v, vt, bt, cv, ctx: cv.getContext('2d'), vmesh, bar, label, lt, group, name, src, blob,
-           sound: $('gazeSound').checked, userPaused: false, pinned: false, dirty: true, last: 0, dot: 1 };
+           sound: false, userPaused: false, pinned: false, dirty: true, last: 0, dot: 1 };
 }
 
 function togglePin(s) { s.pinned = !s.pinned; s.dirty = true; renderList(); }
@@ -371,18 +415,19 @@ function drawBar(s) {
   const c = s.ctx, v = s.v;
   c.fillStyle = '#1a222d'; c.fillRect(0, 0, BAR_PX, 128);
   c.fillStyle = '#26323f';
-  [[0, 128], [128, 256], [256, 384], [384, 512], [512, 640], [640, 768], [1280, 1408]].forEach(([a, b]) => c.fillRect(a + 6, 12, b - a - 12, 104));
-  c.fillStyle = s.pinned ? '#3ec6a8' : '#26323f'; c.fillRect(774, 12, 116, 104);   // Pin cell (768-896)
+  [[0, 128], [128, 256], [256, 384], [384, 512], [512, 640], [640, 768], [768, 896], [896, 1024], [1536, 1664]].forEach(([a, b]) => c.fillRect(a + 6, 12, b - a - 12, 104));
+  c.fillStyle = s.pinned ? '#3ec6a8' : '#26323f'; c.fillRect(1030, 12, 116, 104);   // Pin cell (1024-1152)
   c.fillStyle = '#eef2f7'; c.font = 'bold 32px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText('−10%', 64, 64); c.fillText('+10%', 320, 64); c.fillText(s.sound ? 'Sound' : 'Muted', 448, 64);
-  if (s.userPaused) { c.beginPath(); c.moveTo(172, 34); c.lineTo(172, 94); c.lineTo(218, 64); c.closePath(); c.fill(); }
-  else { c.fillRect(172, 34, 16, 60); c.fillRect(196, 34, 16, 60); }
-  c.beginPath(); c.moveTo(552, 64); c.lineTo(600, 34); c.lineTo(600, 94); c.closePath(); c.fill();   // move left
-  c.beginPath(); c.moveTo(728, 64); c.lineTo(680, 34); c.lineTo(680, 94); c.closePath(); c.fill();   // move right
+  c.fillText('−10%', 64, 64); c.fillText('−5%', 192, 64); c.fillText('+5%', 448, 64); c.fillText('+10%', 576, 64);
+  c.fillText(s.sound ? 'Sound' : 'Muted', 704, 64);
+  if (s.userPaused) { c.beginPath(); c.moveTo(300, 34); c.lineTo(300, 94); c.lineTo(346, 64); c.closePath(); c.fill(); }
+  else { c.fillRect(300, 34, 16, 60); c.fillRect(324, 34, 16, 60); }
+  c.beginPath(); c.moveTo(808, 64); c.lineTo(856, 34); c.lineTo(856, 94); c.closePath(); c.fill();   // move left
+  c.beginPath(); c.moveTo(984, 64); c.lineTo(936, 34); c.lineTo(936, 94); c.closePath(); c.fill();   // move right
   c.fillStyle = s.pinned ? '#06251e' : '#eef2f7'; c.font = 'bold 28px sans-serif';
-  c.fillText(s.pinned ? 'Pinned' : 'Pin', 832, 64);
+  c.fillText(s.pinned ? 'Pinned' : 'Pin', 1088, 64);
   c.strokeStyle = '#ff7a7a'; c.lineWidth = 10; c.lineCap = 'round';
-  c.beginPath(); c.moveTo(1322, 42); c.lineTo(1366, 86); c.moveTo(1366, 42); c.lineTo(1322, 86); c.stroke();
+  c.beginPath(); c.moveTo(1578, 42); c.lineTo(1622, 86); c.moveTo(1622, 42); c.lineTo(1578, 86); c.stroke();
   const frac = v.duration > 0 ? v.currentTime / v.duration : 0;
   c.fillStyle = '#2c3948'; c.fillRect(SEEK0, 36, SEEK1 - SEEK0, 22);
   c.fillStyle = '#3ec6a8'; c.fillRect(SEEK0, 36, (SEEK1 - SEEK0) * frac, 22);
@@ -398,27 +443,29 @@ function togglePlay(s) {
 }
 // Swap a screen with its neighbour in the ring (wraps around at the ends)
 function moveScreen(s, d) {
-  const n = screens.length, per = slotsPerRow(); if (n < 2) return;
-  const i = screens.indexOf(s), start = Math.floor(i / per) * per, size = Math.min(per, n - start);
+  const i = screens.indexOf(s); let start = 0, size = 0;
+  for (const c of rowCounts()) { if (i < start + c) { size = c; break; } start += c; }
   if (size < 2) return;
   const j = start + ((i - start + d + size) % size);
   [screens[i], screens[j]] = [screens[j], screens[i]];
   layout(); renderList();
 }
 function press(s, x) {
-  const v = s.v;
-  const pct = isFinite(v.duration) ? v.duration * 0.1 : 10;
-  if (x < 128) v.currentTime = Math.max(0, v.currentTime - pct);
-  else if (x < 256) togglePlay(s);
-  else if (x < 384) v.currentTime = isFinite(v.duration) ? Math.min(v.duration, v.currentTime + pct) : v.currentTime + pct;
-  else if (x < 512) { s.sound = !s.sound; v.muted = !s.sound; }
-  else if (x < 640) { moveScreen(s, -1); return; }
-  else if (x < 768) { moveScreen(s, 1); return; }
-  else if (x < 896) { togglePin(s); return; }
+  const v = s.v, d = isFinite(v.duration) ? v.duration : 0;
+  const jump = f => { v.currentTime = Math.max(0, Math.min(d || Infinity, v.currentTime + f * (d || 100))); }; // 100 s base if the length is unknown
+  if (x < 128) jump(-0.1);
+  else if (x < 256) jump(-0.05);
+  else if (x < 384) togglePlay(s);
+  else if (x < 512) jump(0.05);
+  else if (x < 640) jump(0.1);
+  else if (x < 768) { s.sound = !s.sound; v.muted = !s.sound; }
+  else if (x < 896) { moveScreen(s, -1); return; }
+  else if (x < 1024) { moveScreen(s, 1); return; }
+  else if (x < 1152) { togglePin(s); return; }
   else if (x >= SEEK0 - 10 && x <= SEEK1 + 10) {
-    if (isFinite(v.duration)) v.currentTime = Math.max(0, Math.min(1, (x - SEEK0) / (SEEK1 - SEEK0))) * v.duration;
+    if (d) v.currentTime = Math.max(0, Math.min(1, (x - SEEK0) / (SEEK1 - SEEK0))) * d;
   }
-  else if (x >= 1280) { removeScreen(s); return; }
+  else if (x >= 1536) { removeScreen(s); return; }
   s.dirty = true;
 }
 
@@ -499,6 +546,7 @@ let prev = performance.now(), exitHeld = false, autoHeld = false, gripHeld = fal
 function frameBody() {
   const now = performance.now(), dt = Math.min(0.1, (now - prev) / 1000); prev = now;
   const session = renderer.xr.getSession();
+  try { updateBackground(dt); } catch (e) { lastErr = 'bg: ' + e.message; }
   if (!inXR) {
     panel.visible = false;
   } else {
@@ -529,7 +577,8 @@ function frameBody() {
       if (gp.buttons[3] && gp.buttons[3].pressed) stickPressed = true;
       if (Math.abs(y) > 0.15) {
         if (grip) zoomDelta -= y; // hold grip: thumbstick up zooms in, down zooms out
-        else ring.position.y = Math.max(-1, Math.min(1, ring.position.y - y * dt * 0.8));
+        else if (src.handedness === 'right') setBgY(bg.y - y * dt * 2.0);   // right stick: background photos up or down
+        else { ring.position.y = Math.max(-RING_Y, Math.min(RING_Y, ring.position.y - y * dt * 1.0)); $('ringY').value = ring.position.y.toFixed(2); } // left stick: videos up or down
       }
       if (gp.buttons[5] && gp.buttons[5].pressed) bPressed = true;
       if (gp.buttons[4] && gp.buttons[4].pressed) aPressed = true;
@@ -573,6 +622,126 @@ function frameBody() {
 let frames = 0, lastErr = '';
 function frame() { frames++; try { frameBody(); } catch (e) { console.error(e); lastErr = e.message; try { renderer.render(scene, camera); } catch (e2) {} } }
 renderer.setAnimationLoop(frame);
+
+/* ---------- background photo slideshow ---------- */
+// Photos sit behind the video ring, which overlays them. "Two rows": an upper and a lower photo meet at eye level with no
+// gap (ordinary photos as cylinder bands; for a 360° panorama the upper row shows the top half of the sphere and the lower
+// row the bottom half). Each row changes on its own timer, half an interval apart. "One wall": one photo covers the view.
+const BG_SPIN = 0.02;                                  // rad per second when "Revolve slowly" is on
+const BG_R = 14, BG_SPH = 40;
+const bgGroup = new THREE.Group(); scene.add(bgGroup);
+const bg = { files: [], cursor: 0, dim: 0.5, y: 0 };   // y = height offset of the photos
+bg.tracks = [0, 1].map(() => ({                        // track 0 = upper row (or the wall), track 1 = lower row
+  front: 0, index: -1, timer: 0, loading: false,
+  layers: [0, 1].map(() => {                           // two layers per track, so a change can cross-fade
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
+    const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+    mesh.renderOrder = -1; mesh.visible = false; bgGroup.add(mesh);
+    return { mat, mesh, t: null };
+  })
+}));
+const rowsMode = () => $('bgLayout').value === 'rows';
+const bgEvery = () => Math.max(3, Number($('bgInterval').value) || 15);
+function mapUV(g, fu, fv) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, fu(uv.getX(i)), fv(uv.getY(i))); uv.needsUpdate = true; return g; }
+function flipped(g) { g.scale(-1, 1, 1); return g; }   // so the inside faces you
+function buildGeo(t, ti) {
+  if (!rowsMode()) {
+    if (t.pano) return flipped(new THREE.SphereGeometry(BG_SPH, 64, 32));
+    const h = 2 * Math.PI * BG_R / 3 / t.aspect, seen = Math.min(h, 14), k = seen / h;   // three mirrored copies round the circle
+    return mapUV(flipped(new THREE.CylinderGeometry(BG_R, BG_R, seen, 96, 1, true)), u => u * 3, v => 0.5 + (v - 0.5) * k);
+  }
+  if (t.pano) return flipped(new THREE.SphereGeometry(BG_SPH, 64, 16, 0, Math.PI * 2, ti === 0 ? 0 : Math.PI / 2, Math.PI / 2));
+  const hgt = BG_R * Math.tan(Math.PI / 4);             // each row reaches 45 degrees above or below eye level
+  const copies = Math.max(2, Math.min(24, Math.round(2 * Math.PI * BG_R / (hgt * t.aspect))));
+  const g = flipped(new THREE.CylinderGeometry(BG_R, BG_R, hgt, 96, 1, true));
+  g.translate(0, ti === 0 ? hgt / 2 : -hgt / 2, 0);
+  return mapUV(g, u => u * copies, v => v);
+}
+function loadImage(src) {
+  return new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => rej(new Error('photo failed to load')); im.src = src; });
+}
+async function makeTex(src, half) {                    // half: 'top' or 'bottom' for a panorama in two-row mode, otherwise 'full'
+  const im = await loadImage(src), aspect = im.naturalWidth / im.naturalHeight, pano = aspect >= 1.9;
+  const part = pano && half !== 'full';
+  const sw = im.naturalWidth, sh = part ? im.naturalHeight / 2 : im.naturalHeight, sy = part && half === 'bottom' ? sh : 0;
+  const q = $('bgQuality').value, maxTex = renderer.capabilities.maxTextureSize;
+  const limit = q === 'max' ? maxTex : q === 'high' ? (pano ? 8192 : 4096) : (pano ? 4096 : 2048);
+  const sc = Math.min(1, Math.min(limit, maxTex) / sw, maxTex / sh);
+  const cv = document.createElement('canvas'); cv.width = Math.round(sw * sc); cv.height = Math.round(sh * sc);
+  const g = cv.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(im, 0, sy, sw, sh, 0, 0, cv.width, cv.height);
+  const tex = new THREE.CanvasTexture(cv);
+  if (q === 'std') { tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; }
+  else { tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); }
+  if (!pano) tex.wrapS = THREE.MirroredRepeatWrapping;
+  return { tex, aspect, pano };
+}
+function setLayer(L, t, ti) {
+  if (L.t && L.t !== t) L.t.tex.dispose();
+  L.t = t; L.mat.map = t.tex; L.mat.needsUpdate = true;
+  L.mesh.geometry.dispose(); L.mesh.geometry = buildGeo(t, ti);
+}
+async function showSlide(ti, i) {
+  const T = bg.tracks[ti]; if (T.loading) return;
+  T.loading = true; T.timer = 0;
+  try {
+    const t = await makeTex(bg.files[i], rowsMode() ? (ti === 0 ? 'top' : 'bottom') : 'full');
+    setLayer(T.layers[1 - T.front], t, ti);
+    T.front = 1 - T.front; T.index = i;
+  } catch (e) { lastErr = 'Photo: ' + e.message; }
+  T.loading = false;
+}
+function pickIndex(ti) {
+  const n = bg.files.length, own = bg.tracks[ti].index, other = bg.tracks[1 - ti].index;
+  if ($('bgShuffle').checked && n > 1) {
+    let i, tries = 0;
+    do { i = Math.floor(Math.random() * n); } while ((i === own || (n > 2 && i === other)) && ++tries < 20);
+    return i;
+  }
+  return bg.cursor++ % n;                              // in order: upper row, lower row, upper row, ...
+}
+function nextSlide(ti) { if (bg.files.length) showSlide(ti, pickIndex(ti)); }
+function nextBoth() { nextSlide(0); if (rowsMode()) nextSlide(1); }
+function updateBackground(dt) {
+  bgGroup.visible = $('bgOn').checked && bg.files.length > 0;
+  if (!bgGroup.visible) return;
+  bg.dim = (Number($('bgDim').value) || 50) / 100;
+  bgGroup.position.y = eyeY + bg.y;
+  if ($('bgSpin').checked) bgGroup.rotation.y += BG_SPIN * dt;
+  const two = rowsMode(), every = bgEvery();
+  bg.tracks.forEach((T, ti) => {
+    const active = ti === 0 || two;
+    if (active) { T.timer += dt; if (T.timer >= every) nextSlide(ti); }
+    T.layers.forEach((L, k) => {                       // cross-fade: the front layer fades to the chosen brightness, the other fades out
+      const target = active && k === T.front ? bg.dim : 0;
+      L.mat.opacity += (target - L.mat.opacity) * Math.min(1, dt / 0.7);
+      L.mesh.visible = L.mat.opacity > 0.01 && !!L.t;
+      if (L.t && L.mat.opacity < 0.01 && (k !== T.front || !active)) { L.t.tex.dispose(); L.t = null; L.mat.map = null; L.mat.needsUpdate = true; }
+    });
+  });
+}
+function bgCountText() { $('bgCount').textContent = bg.files.length + (bg.files.length === 1 ? ' photo' : ' photos'); }
+function addPhotos(list) {
+  const first = bg.files.length === 0;
+  list.forEach(u => { if (bg.files.length < 200) bg.files.push(u); });
+  bgCountText();
+  if (first) { nextBoth(); if (rowsMode()) bg.tracks[1].timer = -bgEvery() / 2; }   // the lower row changes half an interval after the upper one
+}
+$('bgFiles').onchange = e => { addPhotos([...e.target.files].map(f => URL.createObjectURL(f))); e.target.value = ''; };
+$('bgAdd').onclick = () => { addPhotos($('bgUrls').value.split('\n').map(x => x.trim()).filter(Boolean)); $('bgUrls').value = ''; };
+function setBgY(v) { bg.y = Math.max(-BG_Y, Math.min(BG_Y, v)); $('bgY').value = bg.y.toFixed(2); }
+$('bgY').oninput = e => setBgY(Number(e.target.value));
+$('bgYReset').onclick = () => setBgY(0);
+$('bgNext').onclick = nextBoth;
+$('bgLayout').onchange = () => {                       // reload what is showing, cropped for the new layout
+  bg.tracks.forEach((T, ti) => { if (ti === 0 || rowsMode()) { if (T.index >= 0) showSlide(ti, T.index); else nextSlide(ti); } });
+};
+$('bgClear').onclick = () => {
+  bg.files.forEach(u => { if (u.startsWith('blob:')) URL.revokeObjectURL(u); });
+  bg.files = []; bg.cursor = 0;
+  bg.tracks.forEach(T => { T.index = -1; T.layers.forEach(L => { if (L.t) L.t.tex.dispose(); L.t = null; L.mat.map = null; L.mat.needsUpdate = true; L.mat.opacity = 0; L.mesh.visible = false; }); });
+  bgCountText();
+};
 
 /* ---------- menu ---------- */
 $('files').onchange = e => {
@@ -628,6 +797,7 @@ $('go').onclick = async () => {
       }, 150);
       screens.forEach(x => { if (!x.userPaused) x.v.play().catch(() => {}); });
     });
+    renderer.xr.setFramebufferScaleFactor(Number($('vrScale').value) || 1);   // render resolution, must be set before the session starts
     await renderer.xr.setSession(s);
     inXR = true; calFrames = 0;
     showPanel();
@@ -638,7 +808,6 @@ $('go').onclick = async () => {
 };
 $('vrFloat').onclick = () => $('go').click();
 $('vol').oninput = e => setVolume(e.target.value / 100);
-$('gazeSound').onchange = e => { if (e.target.checked) screens.forEach(s => { s.sound = true; s.dirty = true; }); };
 $('autoBtn').onclick = toggleAuto;
 $('dirBtn').onclick = toggleDir;
 $('slowBtn').onclick = () => stepSpeed(-1);
@@ -647,6 +816,12 @@ $('zoomOut').onclick = () => setZoom(zoom - 0.1);
 $('zoomIn').onclick = () => setZoom(zoom + 0.1);
 $('shuffleBtn').onclick = shuffleScreens;
 $('rowsBtn').onclick = () => setRows(rows % 3 + 1);
+$('zoomModeBtn').onclick = () => { zoomMode = zoomMode === 'distance' ? 'size' : 'distance'; applyZoom(); };
+function setRingY(v) { ring.position.y = Math.max(-RING_Y, Math.min(RING_Y, v)); $('ringY').value = ring.position.y.toFixed(2); }
+$('ringY').oninput = e => setRingY(Number(e.target.value));
+$('ringReset').onclick = () => setRingY(0);
+$('ringUp').onclick = () => setRingY(ring.position.y + 0.25);
+$('ringDown').onclick = () => setRingY(ring.position.y - 0.25);
 syncUi();
 $('curve').onchange = e => {
   curved = e.target.checked;
